@@ -1,0 +1,366 @@
+openapi: 3.0.3
+info:
+  title: URL Shortener API
+  version: 1.0.0
+  description: >
+    REST API for creating, managing, and resolving short links backed by
+    Express.js 5 and PostgreSQL. Designed using the design-first approach.
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+servers:
+  - url: http://localhost:8080
+    description: Local Docker environment
+
+security: []
+
+tags:
+  - name: Links
+    description: Management of short links and analytics
+  - name: Redirect
+    description: Public short URL redirection endpoint
+  - name: System
+    description: Service health check
+
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: Health check endpoint
+      operationId: getHealth
+      responses:
+        "200":
+          description: Service and database are healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, database]
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  database:
+                    type: string
+                    example: connected
+        "503":
+          description: Database connection unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/links:
+    post:
+      tags: [Links]
+      summary: Create a short link
+      operationId: createLink
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateLinkRequest"
+      responses:
+        "201":
+          description: Short link created
+          headers:
+            Location:
+              description: URL of the created link resource
+              schema:
+                type: string
+                format: uri
+              example: http://localhost:8080/api/links/aB3xK9
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LinkItem"
+        "400":
+          description: Invalid URL or alias format
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Requested alias already exists
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    get:
+      tags: [Links]
+      summary: List all short links
+      operationId: listLinks
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: Paginated list of short links
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LinkListResponse"
+        "400":
+          description: Invalid query parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/links/{code}:
+    parameters:
+      - $ref: "#/components/parameters/ShortCodeParam"
+
+    get:
+      tags: [Links]
+      summary: Get details and click statistics for a short link
+      operationId: getLinkByCode
+      responses:
+        "200":
+          description: Link details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LinkItem"
+        "400":
+          description: Invalid short code format
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Short link not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    patch:
+      tags: [Links]
+      summary: Update target original URL of an existing short link
+      operationId: updateLinkUrl
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateLinkRequest"
+      responses:
+        "200":
+          description: Updated short link
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LinkItem"
+        "400":
+          description: Invalid short code or target URL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Short link not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    delete:
+      tags: [Links]
+      summary: Delete a short link
+      operationId: deleteLink
+      responses:
+        "204":
+          description: Short link deleted
+        "400":
+          description: Invalid short code format
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Short link not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /{code}:
+    get:
+      tags: [Redirect]
+      summary: Redirect to the original URL and increment click counter
+      operationId: redirectByCode
+      parameters:
+        - $ref: "#/components/parameters/ShortCodeParam"
+      responses:
+        "302":
+          description: Temporary redirect to target URL
+          headers:
+            Location:
+              description: Destination URL
+              schema:
+                type: string
+                format: uri
+              example: https://example.com/articles/open-api-design-first
+        "400":
+          description: Invalid short code format
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Short link not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+components:
+  parameters:
+    ShortCodeParam:
+      name: code
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: "^[A-Za-z0-9_-]{3,20}$"
+        example: aB3xK9
+
+  schemas:
+    CreateLinkRequest:
+      type: object
+      required: [originalUrl]
+      additionalProperties: false
+      properties:
+        originalUrl:
+          type: string
+          format: uri
+          maxLength: 2048
+          example: https://developer.mozilla.org/en-US/docs/Web/HTTP
+        alias:
+          type: string
+          pattern: "^[A-Za-z0-9_-]{3,20}$"
+          example: mdn-http
+
+    UpdateLinkRequest:
+      type: object
+      required: [originalUrl]
+      additionalProperties: false
+      properties:
+        originalUrl:
+          type: string
+          format: uri
+          maxLength: 2048
+          example: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status
+
+    LinkItem:
+      type: object
+      required: [code, shortUrl, originalUrl, clicks, createdAt, updatedAt]
+      properties:
+        code:
+          type: string
+          example: aB3xK9
+        shortUrl:
+          type: string
+          format: uri
+          example: http://localhost:8080/aB3xK9
+        originalUrl:
+          type: string
+          format: uri
+          example: https://developer.mozilla.org/en-US/docs/Web/HTTP
+        clicks:
+          type: integer
+          format: int64
+          minimum: 0
+          example: 0
+        createdAt:
+          type: string
+          format: date-time
+          example: "2026-11-29T12:00:00.000Z"
+        updatedAt:
+          type: string
+          format: date-time
+          example: "2026-11-29T12:00:00.000Z"
+
+    LinkListResponse:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LinkItem"
+        total:
+          type: integer
+          minimum: 0
+          example: 1
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              example: VALIDATION_ERROR
+            message:
+              type: string
+              example: Invalid target URL provided
+            details:
+              type: array
+              items:
+                type: string
