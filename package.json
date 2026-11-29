@@ -1,9 +1,11 @@
 {
   "name": "lab6_web",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "URL shortener service on Express.js 5 and PostgreSQL using OpenAPI 3 design-first",
+  "main": "src/server.js",
   "scripts": {
+    "start": "node src/server.js",
+    "lint:api": "npx @redocly/cli lint openapi.yaml",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "repository": {
