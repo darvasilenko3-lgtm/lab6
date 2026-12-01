@@ -1,0 +1,194 @@
+# Тестові сценарії URL Shortener API (OpenAPI 3.0.3)
+# Базовий URL: http://localhost:8080
+
+# 1. GET /health
+
+# [200] Service and database are healthy
+curl -X 'GET' \
+  'http://localhost:8080/health' \
+  -H 'accept: */*'
+
+# [503] Database connection unavailable (виконати при зупиненій БД PostgreSQL)
+curl -X 'GET' \
+  'http://localhost:8080/health' \
+  -H 'accept: */*'
+
+# 2. POST /api/links
+
+# [201] Short link created (автогенерація коду без alias)
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: */*' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "originalUrl": "https://developer.mozilla.org/en-US/docs/Web/HTTP"
+}'
+
+# [201] Short link created (із заданим валідним alias)
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: */*' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "originalUrl": "https://lnu.edu.ua",
+  "alias": "mdn-http"
+}'
+
+# [400] Invalid URL or alias format (невалідний originalUrl)
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: */*' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "originalUrl": "not-a-valid-url"
+}'
+
+# [400] Invalid URL or alias format (невалідний alias або зайве поле)
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: */*' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "originalUrl": "https://lnu.edu.ua",
+  "alias": "bad/code!"
+}'
+
+# [409] Requested alias already exists (повторне створення з тим самим alias)
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: */*' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "originalUrl": "https://github.com",
+  "alias": "mdn-http"
+}'
+
+# [500] Internal server error (перевірка при помилці сервера/БД)
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: */*' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "originalUrl": "https://developer.mozilla.org/en-US/docs/Web/HTTP"
+}'
+
+# 3. GET /api/links
+
+# [200] Paginated list of short links (валідні limit та offset)
+curl -X 'GET' \
+  'http://localhost:8080/api/links?limit=20&offset=0' \
+  -H 'accept: */*'
+
+# [400] Invalid query parameters (limit поза діапазоном 1..100 або offset < 0)
+curl -i -X 'GET' \
+  'http://localhost:8080/api/links?limit=0&offset=0' \
+  -H 'accept : */*'
+
+# [500] Internal server error (перевірка при помилці сервера/БД)
+curl -X 'GET' \
+  'http://localhost:8080/api/links?limit=20&offset=0' \
+  -H 'accept: */*'
+
+# 4. GET /api/links/{code}
+
+# [200] Link details (існуючий валідний code)
+curl -X 'GET' \
+  'http://localhost:8080/api/links/mdn-http' \
+  -H 'accept: */*'
+
+# [400] Invalid short code format (не відповідає ^[A-Za-z0-9_-]{3,20}$)
+curl -i -X 'GET' \
+  'http://localhost:8080/api/links/ab' \
+  -H 'accept: */*'
+
+# [404] Short link not found (валідний формат коду, але запису немає в БД)
+curl -X 'GET' \
+  'http://localhost:8080/api/links/missing-code-123' \
+  -H 'accept: */*'
+
+# [500] Internal server error (перевірка при помилці сервера/БД)
+curl -X 'GET' \
+  'http://localhost:8080/api/links/mdn-http' \
+  -H 'accept: */*'
+
+# 5. PATCH /api/links/{code}
+
+# [200] Updated short link (оновлення originalUrl для існуючого code)
+curl -X 'PATCH' \
+  'http://localhost:8080/api/links/mdn-http' \
+  -H 'accept: */*' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "originalUrl": "https://AMI.lnu.edu.ua"
+}'
+
+# [400] Invalid short code or target URL
+curl -X 'PATCH' \
+  'http://localhost:8080/api/links/mdn-http' \
+  -H 'accept: */*' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "originalUrl": "ftp://invalid-scheme.com"
+}'
+
+# [404] Short link not found
+curl -X 'PATCH' \
+  'http://localhost:8080/api/links/missing-code-123' \
+  -H 'accept: */*' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "originalUrl": "https://lnu.edu.ua"
+}'
+
+# [500] Internal server error (перевірка при помилці сервера/БД)
+curl -X 'PATCH' \
+  'http://localhost:8080/api/links/mdn-http' \
+  -H 'accept: */*' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "originalUrl": "https://AMI.lnu.edu.ua"
+}'
+
+# 6. GET /{code} (Redirect)
+
+# [302] Temporary redirect to target URL (без автоматичного слідування за редиректом)
+curl -X 'GET' \
+  'http://localhost:8080/mdn-http' \
+  -H 'accept: */*'
+
+# [400] Invalid short code format
+curl -X 'GET' \
+  'http://localhost:8080/ab' \
+  -H 'accept: */*'
+
+# [404] Short link not found
+curl -X 'GET' \
+  'http://localhost:8080/missing-code-123' \
+  -H 'accept: */*'
+
+# [500] Internal server error (перевірка при помилці сервера/БД)
+curl -X 'GET' \
+  'http://localhost:8080/mdn-http' \
+  -H 'accept: */*'
+
+# 7. DELETE /api/links/{code}
+
+# [204] Short link deleted
+curl -X 'DELETE' \
+  'http://localhost:8080/api/links/mdn-http' \
+  -H 'accept: */*'
+
+# [400] Invalid short code format
+curl -X 'DELETE' \
+  'http://localhost:8080/ab' \
+  -H 'accept: */*'
+
+# [404] Short link not found (повторне видалення вже видаленого або неіснуючого коду)
+curl -X 'DELETE' \
+  'http://localhost:8080/api/links/mdn-http' \
+  -H 'accept: */*'
+
+# [500] Internal server error (перевірка при помилці сервера/БД)
+curl -X 'DELETE' \
+  'http://localhost:8080/api/links/aB3xK9' \
+  -H 'accept: */*'
